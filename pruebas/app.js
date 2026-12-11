@@ -451,8 +451,8 @@ function ligaPara(comp){
 }
 /* ----- selector de competición ----- */
 function selectorComp(){
-  const v = compsJornada();
-  if (v.length < 2) return null;
+  const v = compsJornada();   // aunque sea una sola, se enseña su botón con la bandera
+  if (!v.length) return null;
   const actual = compActual();
   /* Al redibujar, la fila conserva su desplazamiento (si no, vuelve al
      principio cada vez que eliges una competición del final). */
