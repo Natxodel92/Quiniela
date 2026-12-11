@@ -15,6 +15,11 @@ on:
         description: "Mandar un aviso de prueba a todos los móviles apuntados"
         type: boolean
         default: true
+  # Al cambiar este archivo también manda un aviso de prueba
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/avisos-pruebas.yml"
 
 concurrency:
   group: avisos-pruebas
@@ -47,4 +52,4 @@ jobs:
         env:
           SUPABASE_URL: https://qsxxpnypqupkaacdvtsf.supabase.co
           WEB: https://natxodel92.github.io/Quiniela/pruebas/
-          PRUEBA: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba }}
+          PRUEBA: ${{ github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.prueba) }}
