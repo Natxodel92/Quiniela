@@ -76,6 +76,11 @@ button{cursor:pointer}
 .row.closed{grid-template-columns:50px 1fr 34px 34px 46px}
 .time{font:700 16px "Barlow Condensed",sans-serif;color:var(--red);display:grid;place-items:center;border-right:1px solid var(--rule);text-align:center;line-height:1.1;padding:0 2px}
 .time small{display:block;font-size:11px;font-weight:700}
+.time{gap:3px;align-content:center}
+.nro{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 4px;border-radius:10px;background:var(--tint);color:var(--red);font:800 13px/1 "Barlow Condensed",sans-serif}
+.nro.live{background:var(--red);color:var(--onred)}
+.row.live{background:var(--tint)}
+.grid td.live{color:var(--red)}
 .teams{padding:8px 8px 8px 10px;display:grid;gap:6px;min-width:0}
 .team{font-weight:600;height:28px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scores{display:grid;gap:6px;padding:8px 0;align-content:center;justify-items:center}

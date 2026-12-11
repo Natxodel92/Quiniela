@@ -453,20 +453,22 @@ function vistaJornada(){
   return out;
 }
 
+/* Cada partido lleva su número (1, 2, 3…), el mismo que su columna en "La foto" */
 function porDias(partidos, fila){
   const box = h("div", { class: "boleto" });
   let dia = null;
-  for (const p of partidos){
+  partidos.forEach((p, i) => {
     const d = fmtDia(p.inicio);
     if (d !== dia){ dia = d; box.append(h("div", { class: "day", text: d })); }
-    box.append(fila(p));
-  }
+    box.append(fila(p, i + 1));
+  });
   return box;
 }
-function celdaHora(p){
-  if (APLAZADO.has(p.estado)) return h("div", { class: "time" }, "Apl.");
-  if (EN_JUEGO.has(p.estado)) return h("div", { class: "time" }, h("span", {}, "EN", h("small", { text: "JUEGO" })));
-  return h("div", { class: "time", text: fmtHora(p.inicio) });
+function celdaHora(p, n){
+  const nro = n ? h("b", { class: "nro" + (EN_JUEGO.has(p.estado) ? " live" : ""), text: String(n) }) : null;
+  if (APLAZADO.has(p.estado)) return h("div", { class: "time" }, nro, "Apl.");
+  if (EN_JUEGO.has(p.estado)) return h("div", { class: "time" }, nro, h("span", {}, "EN", h("small", { text: "JUEGO" })));
+  return h("div", { class: "time" }, nro, h("span", { text: fmtHora(p.inicio) }));
 }
 
 function borrador(j){
@@ -486,12 +488,12 @@ function pintarSignos(row, l, v){
 function boletoAbierto(j){
   const d = borrador(j);
   const ps = partidosDe(j);
-  const box = porDias(ps, p => {
+  const box = porDias(ps, (p, n) => {
     const signs = h("div", { class: "signs", "aria-hidden": "true" }, ["1", "X", "2"].map(s => h("span", { class: "sign", "data-s": s, text: s })));
     const inp = k => h("input", { type: "number", inputmode: "numeric", min: "0", max: "30", value: d[p.id][k],
       "aria-label": "Goles " + (k === 0 ? p.local : p.visitante),
       oninput: e => { d[p.id][k] = e.target.value; pintarSignos(row, d[p.id][0], d[p.id][1]); } });
-    const row = h("div", { class: "row" }, celdaHora(p),
+    const row = h("div", { class: "row" }, celdaHora(p, n),
       h("div", { class: "teams" }, h("div", { class: "team", text: p.local }), h("div", { class: "team", text: p.visitante })),
       h("div", { class: "scores" }, inp(0), inp(1)), signs);
     pintarSignos(row, d[p.id][0], d[p.id][1]);
@@ -526,12 +528,12 @@ async function guardar(j){
 }
 
 function boletoCerrado(j){
-  const box = porDias(partidosDe(j), p => {
+  const box = porDias(partidosDe(j), (p, n) => {
     const pick = pickDe(S.user.id, p.id);
     const res = resultado(p);
     const s = pts(pick, res);
     const live = EN_JUEGO.has(p.estado);
-    return h("div", { class: "row closed" }, celdaHora(p),
+    return h("div", { class: "row closed" + (live ? " live" : "") }, celdaHora(p, n),
       h("div", { class: "teams" }, h("div", { class: "team", text: p.local }), h("div", { class: "team", text: p.visitante })),
       h("div", { class: "scores" }, h("div", { class: "v", text: pick ? pick[0] : "–" }), h("div", { class: "v", text: pick ? pick[1] : "–" })),
       h("div", { class: "scores" }, h("div", { class: "v real" + (live ? " live" : ""), text: res ? res[0] : "·" }),
@@ -568,13 +570,19 @@ function fotoCard(j, liga){
   if (!cuentaEnLiga(j, liga)) card.append(h("p", { class: "note", style: "margin:0 0 8px", text: "Esta jornada es anterior a la liga: no suma en su clasificación." }));
   if (!filas.length){ card.append(h("p", { class: "note", style: "margin:0", text: "Nadie de la liga jugó esta jornada." })); return card; }
   const tbl = h("table", { class: "grid" },
-    h("thead", {}, h("tr", {}, h("th", { class: "name", text: "Jugador" }), ps.map((_, i) => h("th", { text: String(i + 1) })), h("th", { text: "Pts" }))),
+    h("thead", {}, h("tr", {}, h("th", { class: "name", text: "Jugador" }),
+      ps.map((p, i) => h("th", { title: `${p.local} - ${p.visitante}` },
+        h("b", { class: "nro" + (EN_JUEGO.has(p.estado) ? " live" : ""), text: String(i + 1) }))),
+      h("th", { text: "Pts" }))),
     h("tbody", {},
-      h("tr", { class: "realrow" }, h("td", { class: "name", text: "Real" }), ps.map(p => { const r = resultado(p); return h("td", { text: r ? `${r[0]}-${r[1]}` : "·" }); }), h("td")),
+      h("tr", { class: "realrow" }, h("td", { class: "name", text: "Real" }),
+        ps.map(p => { const r = resultado(p); return h("td", { class: EN_JUEGO.has(p.estado) ? "live" : null, text: r ? `${r[0]}-${r[1]}` : "·" }); }), h("td")),
       filas.map(x => h("tr", {}, h("td", { class: "name", text: x.nm }),
         ps.map(p => { const pick = pickDe(x.uid, p.id); const s = pts(pick, resultado(p)); return h("td", { class: ptsClass(s), text: pick ? `${pick[0]}-${pick[1]}` : "–" }); }),
         h("td", { class: "tot", text: x.l.hay ? String(x.l.t) : "·" })))));
   card.append(h("div", { class: "scroll" }, tbl));
+  if (ps.some(p => EN_JUEGO.has(p.estado)))
+    card.append(h("p", { class: "note", style: "margin:8px 0 0" }, h("b", { class: "nro live" }, "●"), " En juego: el número coincide con el del partido en el boleto."));
   return card;
 }
 
