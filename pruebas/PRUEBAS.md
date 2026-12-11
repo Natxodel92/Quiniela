@@ -45,6 +45,22 @@ su propia web en GitHub Pages y su propio robot de resultados.
   Championship. **Aplicada en pruebas** el 19/11/2026.
 - `migraciones/003_ultima_actualizacion.sql`: hora de la última actualización de
   cada competición (LaLiga siempre, el resto cada 2 h). **Aplicada en pruebas** el 19/11/2026.
+- `migraciones/004_avisos.sql`: avisos al móvil (tablas `suscripciones_push`,
+  `avisos_enviados` y `ajustes_privados`). **Aplicada en pruebas** el 11/12/2026.
+
+## Avisos al móvil (2 h antes de cada jornada)
+
+- Cada jugador los activa en **Ligas → Avisos al móvil**. Se activan por móvil.
+- El robot `.github/workflows/avisos-pruebas.yml` pasa cada 15 min, busca las
+  jornadas que empiezan en menos de 2 h y avisa a quien juegue esa competición
+  en alguna de sus ligas, diciéndole si ya ha entregado o cuántos partidos le faltan.
+- **Probar que llegan**: Actions → *Avisos al móvil (PRUEBAS)* → Run workflow
+  (con "Mandar un aviso de prueba" marcado).
+- La clave pública está en `config.js`; la privada, en la tabla `ajustes_privados`
+  de Supabase (no en el repo). Para la web buena hay que generar un par nuevo.
+- Android sin servicios de Google (p. ej. móviles de versión china): Chrome no
+  puede recibir avisos y la web lo dice al intentar activarlos.
+- iPhone: solo funciona con la web instalada en la pantalla de inicio (iOS 16.4+).
 
 ## Pasar un cambio a la web buena
 

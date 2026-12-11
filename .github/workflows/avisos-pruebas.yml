@@ -1,0 +1,50 @@
+name: Avisos al móvil (PRUEBAS)
+
+# Manda una notificación 2 h antes de que empiece cada jornada, a los
+# jugadores del entorno de pruebas que tengan los avisos activados.
+# Para probar que te llegan: Actions > Avisos al móvil (PRUEBAS) > Run workflow
+# y marca "Mandar un aviso de prueba".
+
+on:
+  schedule:
+    # Cada 15 min, en minutos "raros" (a en punto GitHub va saturado)
+    - cron: "4,19,34,49 * * * *"
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Mandar un aviso de prueba a todos los móviles apuntados"
+        type: boolean
+        default: true
+
+concurrency:
+  group: avisos-pruebas
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY_PRUEBAS }}
+    steps:
+      - name: Falta la clave de pruebas
+        if: env.SUPABASE_SERVICE_KEY == ''
+        run: echo "::warning::Falta el secreto SUPABASE_SERVICE_KEY_PRUEBAS."
+      - uses: actions/checkout@v4
+        if: env.SUPABASE_SERVICE_KEY != ''
+      - uses: actions/setup-python@v5
+        if: env.SUPABASE_SERVICE_KEY != ''
+        with:
+          python-version: "3.12"
+      - run: pip install pywebpush==2.0.3
+        if: env.SUPABASE_SERVICE_KEY != ''
+      - name: Avisar de las jornadas que empiezan en 2 h
+        if: env.SUPABASE_SERVICE_KEY != ''
+        run: python pruebas/scripts/avisos.py
+        env:
+          SUPABASE_URL: https://qsxxpnypqupkaacdvtsf.supabase.co
+          WEB: https://natxodel92.github.io/Quiniela/pruebas/
+          PRUEBA: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba }}
