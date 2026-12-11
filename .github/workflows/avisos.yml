@@ -1,0 +1,45 @@
+name: Avisos al móvil
+
+# Manda una notificación 2 h antes de que empiece cada jornada a los
+# jugadores que tengan los avisos activados (Ligas > Avisos al móvil).
+# Para probar que te llegan: Actions > Avisos al móvil > Run workflow
+# con "Mandar un aviso de prueba" marcado.
+
+on:
+  schedule:
+    # Cada 15 min, en minutos "raros" (a en punto GitHub va saturado)
+    - cron: "2,17,32,47 * * * *"
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: "Mandar un aviso de prueba a todos los móviles apuntados"
+        type: boolean
+        default: true
+
+concurrency:
+  group: avisos
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pywebpush==2.0.3
+      - name: Avisar de las jornadas que empiezan en 2 h
+        run: python scripts/avisos.py
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          WEB: https://natxodel92.github.io/Quiniela/
+          # La web buena aún no tiene las competiciones nuevas: todo es LaLiga.
+          # Quitar esta línea al pasarle las migraciones 001-003.
+          SOLO_LALIGA: "1"
+          PRUEBA: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba }}

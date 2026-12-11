@@ -283,6 +283,80 @@ async function entrar(apodo, pin){
   if (error) flash("login", "err", /rate|many/i.test(error.message) ? "Demasiados intentos. Espera unos minutos." : "Apodo o PIN incorrectos.");
 }
 
+/* ----- avisos al móvil (notificaciones push) -----
+   El robot (scripts/avisos.py) avisa 2 h antes de cada jornada de las
+   competiciones de tus ligas. Aquí solo se apunta este móvil. */
+const AV = { estado: "cargando" };   // cargando | si | no | bloqueado | ios | nosoportado | fallo
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const instalada = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const pushPosible = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+function claveBytes(b64){
+  const s = (b64 + "=".repeat((4 - b64.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+}
+async function guardarSuscripcion(sub){
+  const j = sub.toJSON();
+  const { error } = await sb.rpc("activar_avisos", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
+  if (error) throw error;
+}
+async function comprobarAvisos(){
+  try {
+    if (!pushPosible() || !CFG.vapidPublica){ AV.estado = esIOS && !instalada() ? "ios" : "nosoportado"; return; }
+    if (Notification.permission === "denied"){ AV.estado = "bloqueado"; return; }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    AV.estado = sub && Notification.permission === "granted" ? "si" : "no";
+    // Lo volvemos a guardar por si este móvil ha cambiado de jugador
+    if (AV.estado === "si") guardarSuscripcion(sub).catch(e => console.warn(e));
+  } catch(e){ console.warn(e); AV.estado = "no"; }
+  finally { if (S.tab === "ligas") render(true); }
+}
+async function activarAvisos(){
+  AV.estado = "cargando"; render();
+  try {
+    const permiso = await Notification.requestPermission();
+    if (permiso !== "granted"){ AV.estado = permiso === "denied" ? "bloqueado" : "no"; return render(); }
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: claveBytes(CFG.vapidPublica) });
+    await guardarSuscripcion(sub);
+    AV.estado = "si";
+    flash("avisos", "ok", "Hecho. Te avisaremos 2 h antes de cada jornada.");
+  } catch(e){
+    console.warn(e);
+    // Típico de móviles sin servicios de Google: el navegador no consigue apuntarse
+    AV.estado = "fallo"; render();
+  }
+}
+async function quitarAvisos(silencioso){
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.getSubscription();
+    if (sub){
+      await sb.from("suscripciones_push").delete().eq("endpoint", sub.endpoint);
+      await sub.unsubscribe();
+    }
+    AV.estado = "no";
+    if (!silencioso) flash("avisos", "ok", "Avisos desactivados en este móvil.");
+  } catch(e){ console.warn(e); if (!silencioso) flash("avisos", "err", "No se han podido desactivar."); }
+}
+function avisosCard(){
+  const nota = t => h("p", { class: "note", style: "margin:0 0 10px", text: t });
+  const cuerpo = {
+    cargando: [nota("Comprobando este móvil…")],
+    si: [nota("✅ Activados en este móvil. Te llega un aviso 2 h antes de que empiece cada jornada de tus ligas."),
+         h("button", { class: "btn ghost small", onclick: () => quitarAvisos() }, "Desactivar")],
+    no: [nota("Recibe una notificación 2 h antes de que empiece cada jornada de tus ligas, para que no se te pase rellenar la quiniela."),
+         h("button", { class: "btn small", onclick: activarAvisos }, "Activar avisos")],
+    bloqueado: [nota("Has bloqueado las notificaciones de esta web. Actívalas en los ajustes del navegador (permisos del sitio → Notificaciones) y vuelve aquí.")],
+    ios: [nota("En iPhone primero hay que instalar la web: en Safari pulsa Compartir → “Añadir a pantalla de inicio”, ábrela desde el icono y vuelve aquí.")],
+    nosoportado: [nota("Este navegador no admite avisos. Prueba con Chrome (Android) o instalando la web en la pantalla de inicio (iPhone).")],
+    fallo: [nota("Este móvil no ha dejado apuntarse a los avisos. Suele pasar en móviles sin servicios de Google. Puedes reintentarlo o probar en otro navegador."),
+            h("button", { class: "btn ghost small", onclick: activarAvisos }, "Reintentar")]
+  }[AV.estado] || [];
+  return h("div", { class: "card" }, h("h3", { text: "Avisos al móvil" }), ...cuerpo, msgEl("avisos"));
+}
+
 function cuentaCard(){
   let p1 = "", p2 = "";
   const cambiar = async e => {
@@ -612,6 +686,7 @@ function vistaLigas(){
       h("button", { class: "btn small", type: "submit" }, "Unirme")),
     msgEl("unirse")));
   out.append(h("p", { class: "note" }, "Tu quiniela es la misma en todas tus ligas: la rellenas una vez y cuenta en todas."));
+  out.append(avisosCard());
   out.append(cuentaCard());
   return out;
 }
@@ -658,6 +733,7 @@ async function arrancar(){
     await recargar();
   }
   S.loading = false;
+  comprobarAvisos();
   const pendiente = store.get("unirse");
   if (pendiente && S.perfil && !S.error){
     store.set("unirse", null);
@@ -667,6 +743,8 @@ async function arrancar(){
   render();
 }
 async function salir(){
+  // Este móvil deja de recibir los avisos del jugador que sale
+  if (AV.estado === "si") await quitarAvisos(true);
   await sb.auth.signOut();
   S.user = null; S.perfil = null; S.login = { modo: "entrar" };
   render();

@@ -12,6 +12,8 @@ Si en la misma pasada coinciden varias jornadas, va todo en un solo aviso.
 Variables:
   SUPABASE_URL, SUPABASE_SERVICE_KEY   como el robot de resultados
   PRUEBA=1   no mira jornadas: manda un aviso de prueba a todos los móviles
+  SOLO_LALIGA=1   base de datos sin competiciones (la web buena hasta que
+                  se le pasen las migraciones 001-003): todo es LaLiga
 La clave privada de los avisos (VAPID) está en la tabla ajustes_privados de
 Supabase, así no hace falta otro secreto en GitHub.
 """
@@ -31,7 +33,7 @@ SB_KEY = os.environ["SUPABASE_SERVICE_KEY"].strip()
 PRUEBA = os.environ.get("PRUEBA", "").lower() in {"1", "si", "true"}
 ANTES = timedelta(hours=float(os.environ.get("HORAS_ANTES", "2")))
 WEB = os.environ.get("WEB", "https://natxodel92.github.io/Quiniela/pruebas/")
-TITULO = os.environ.get("TITULO", "El Porrazo")
+SOLO_LALIGA = os.environ.get("SOLO_LALIGA", "").lower() in {"1", "si", "true"}
 MADRID = ZoneInfo("Europe/Madrid")
 SIN_JUGAR = {"POSTPONED", "CANCELLED", "SUSPENDED"}
 
@@ -136,11 +138,15 @@ def main():
 
     ahora = datetime.now(timezone.utc)
     desde, hasta = ahora.isoformat(), (ahora + ANTES).isoformat()
-    js = supabase("GET", "jornadas?select=id,competicion,num,nombre,cierre"
+    campos = "id,num,cierre" if SOLO_LALIGA else "id,competicion,num,nombre,cierre"
+    js = supabase("GET", f"jornadas?select={campos}"
                   f"&cierre=gt.{urllib.parse.quote(desde)}&cierre=lte.{urllib.parse.quote(hasta)}&order=cierre")
     if not js:
         print("Ninguna jornada empieza en las próximas horas.")
         return
+    if SOLO_LALIGA:
+        for j in js:
+            j.update(competicion="PD", nombre=None)
     hechos = supabase("GET", f"avisos_enviados?select=jornada_id,cierre&jornada_id=in.{lista(j['id'] for j in js)}")
     ya = {(a["jornada_id"], fecha(a["cierre"])) for a in hechos}
     nuevas = [j for j in js if (j["id"], fecha(j["cierre"])) not in ya]
@@ -148,7 +154,8 @@ def main():
         print("Ya se ha avisado de todas las jornadas próximas.")
         return
 
-    comps = {c["codigo"]: c["corto"] for c in supabase("GET", "competiciones?select=codigo,corto")}
+    comps = {"PD": "LaLiga"} if SOLO_LALIGA else \
+        {c["codigo"]: c["corto"] for c in supabase("GET", "competiciones?select=codigo,corto")}
     usuarios = sorted({s["user_id"] for s in subs})
     partidos, picks, comps_de = {}, set(), {}
     if usuarios:
@@ -159,9 +166,12 @@ def main():
             for f in supabase("GET", "pronosticos?select=user_id,partido_id"
                               f"&user_id=in.{lista(usuarios)}&partido_id=in.({','.join(map(str, ids))})"):
                 picks.add((f["user_id"], f["partido_id"]))
-        ligas = {l["id"]: l["competiciones"] for l in supabase("GET", "ligas?select=id,competiciones")}
-        for m in supabase("GET", f"miembros?select=liga_id,user_id&user_id=in.{lista(usuarios)}"):
-            comps_de.setdefault(m["user_id"], set()).update(ligas.get(m["liga_id"], []))
+        if SOLO_LALIGA:
+            comps_de = {u: {"PD"} for u in usuarios}
+        else:
+            ligas = {l["id"]: l["competiciones"] for l in supabase("GET", "ligas?select=id,competiciones")}
+            for m in supabase("GET", f"miembros?select=liga_id,user_id&user_id=in.{lista(usuarios)}"):
+                comps_de.setdefault(m["user_id"], set()).update(ligas.get(m["liga_id"], []))
 
     enviados = {j["id"]: 0 for j in nuevas}
     for uid in usuarios:

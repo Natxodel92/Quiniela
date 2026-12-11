@@ -144,3 +144,4 @@ sobrescribir con lo que diga la API en su siguiente pasada.
 | `supabase/schema.sql` | Tablas y permisos de la base de datos |
 | `scripts/sync_laliga.py` | Robot que baja jornadas y resultados |
 | `.github/workflows/sync.yml` | Lanza el robot; los días de partido se queda vigilando y actualiza cada 2 min |
+| `scripts/avisos.py`, `.github/workflows/avisos.yml` | Avisos al móvil 2 h antes de cada jornada (se activan en Ligas → Avisos al móvil) |
