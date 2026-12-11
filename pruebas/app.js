@@ -110,7 +110,13 @@ function compsVisibles(){
   const lista = S.competiciones.filter(c => !S.ligas.length || mias.has(c.codigo)).map(c => c.codigo);
   return lista.length ? lista : ["PD"];
 }
-function compActual(){ const v = compsVisibles(); return v.includes(S.comp) ? S.comp : v[0]; }
+/* En la pestaña Jornada solo salen las competiciones de la liga elegida
+   (sin ligas, todas). Tus pronósticos son los mismos en todas tus ligas. */
+function compsJornada(){
+  const l = ligaActual();
+  return l ? compsDeLiga(l).filter(c => S.competiciones.some(x => x.codigo === c)) : compsVisibles();
+}
+function compActual(){ const v = compsJornada(); return v.includes(S.comp) ? S.comp : (v[0] || "PD"); }
 const jornadasDe = comp => S.jornadas.filter(j => j.competicion === comp);
 const tituloJ = j => j.nombre || "Jornada " + j.num;
 const FASES_CL = { 9: "PO-1", 10: "PO-2", 11: "8º-1", 12: "8º-2", 13: "4º-1", 14: "4º-2", 15: "SF-1", 16: "SF-2", 17: "Final" };
@@ -445,7 +451,7 @@ function ligaPara(comp){
 }
 /* ----- selector de competición ----- */
 function selectorComp(){
-  const v = compsVisibles();
+  const v = compsJornada();
   if (v.length < 2) return null;
   const actual = compActual();
   /* Al redibujar, la fila conserva su desplazamiento (si no, vuelve al
@@ -492,6 +498,9 @@ function vistaJornada(){
   const out = h("section", {});
   if (!S.ligas.length) out.append(avisoSinLiga());
   const comp = compActual();
+  // Con varias ligas, arriba eliges cuál: manda en las competiciones y en "La foto"
+  const selLiga = selectorLiga();
+  if (selLiga) out.append(h("div", { class: "ligasel" }, h("span", { class: "lbl", text: "Liga" }), selLiga));
   out.append(selectorComp());
   out.append(chips(comp));
   if (siguiente(comp)) out.append(h("p", { class: "legend" }, h("i"), "Próxima jornada"));
@@ -511,9 +520,8 @@ function vistaJornada(){
   out.append(cer ? boletoCerrado(j) : boletoAbierto(j));
   const liga = ligaPara(comp);
   if (liga){
-    const sel = selectorLiga(ligasCon(comp), liga);
     const card = cer ? fotoCard(j, liga) : entregadosCard(j, liga);
-    out.append(h("div", { style: "margin-top:14px" }, sel, card));
+    out.append(h("div", { style: "margin-top:14px" }, card));
   } else if (S.ligas.length){
     out.append(h("p", { class: "note", text: `Ninguna de tus ligas juega la ${COMP(comp).nombre}: estos pronósticos no suman en ninguna clasificación.` }));
   }
