@@ -501,7 +501,8 @@ function vistaJornada(){
   // Con varias ligas, arriba eliges cuál: manda en las competiciones y en "La foto"
   const selLiga = selectorLiga();
   if (selLiga) out.append(h("div", { class: "ligasel" }, h("span", { class: "lbl", text: "Liga" }), selLiga));
-  out.append(selectorComp());
+  const sc = selectorComp();
+  if (sc) out.append(sc);
   out.append(chips(comp));
   if (siguiente(comp)) out.append(h("p", { class: "legend" }, h("i"), "Próxima jornada"));
   const j = jornadasDe(comp).find(x => x.num === S.selPor[comp]);
