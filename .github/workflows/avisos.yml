@@ -15,6 +15,12 @@ on:
         description: "Mandar un aviso de prueba a todos los móviles apuntados"
         type: boolean
         default: true
+  # Al cambiar el robot de avisos, una pasada normal enseguida (no de prueba)
+  push:
+    branches: [main]
+    paths:
+      - "scripts/avisos.py"
+      - ".github/workflows/avisos.yml"
 
 concurrency:
   group: avisos
@@ -39,7 +45,4 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           WEB: https://natxodel92.github.io/Quiniela/
-          # La web buena aún no tiene las competiciones nuevas: todo es LaLiga.
-          # Quitar esta línea al pasarle las migraciones 001-003.
-          SOLO_LALIGA: "1"
           PRUEBA: ${{ github.event_name == 'workflow_dispatch' && inputs.prueba }}

@@ -1,10 +1,19 @@
 name: Sincronizar LaLiga
 
+# Robot de resultados de la web buena: LaLiga, Champions, Premier, Bundesliga,
+# Serie A, Ligue 1, Liga Portugal, Eredivisie y Championship.
+
 on:
   schedule:
     # Minutos "raros" a propósito: a en punto GitHub va saturado y retrasa las tareas.
     - cron: "7,27,47 * * * *"
   workflow_dispatch:
+  # También arranca al cambiar el robot, para estrenarlo enseguida
+  push:
+    branches: [main]
+    paths:
+      - "scripts/sync_laliga.py"
+      - ".github/workflows/sync.yml"
 
 # Una sola pasada a la vez: si ya hay una vigilando un partido, las demás esperan.
 concurrency:
@@ -33,3 +42,10 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           SEASON: "2026"
           GITHUB_TOKEN: ${{ github.token }}
+          WORKFLOW: sync.yml
+          COMPETICIONES: "PD,PL,BL1,SA,FL1,CL,PPL,DED,ELC"
+          # LaLiga en cada pasada (y vigilada en directo); el resto, como mucho
+          # cada 2 h. Al lanzarlo a mano o al cambiar el robot, se bajan todas.
+          FRECUENTES: "PD"
+          INTERVALO_RESTO: "7200"
+          FORZAR: ${{ github.event_name != 'schedule' }}

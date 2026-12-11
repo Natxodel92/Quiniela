@@ -291,7 +291,7 @@ def main():
     empiezo = time.monotonic()
     partidos = sincronizar(FORZAR)
     if os.environ.get("VIGILAR", "si").lower() in {"no", "0", "false"}:
-        print("Modo pruebas: una pasada y listo, sin quedarme vigilando.")
+        print("VIGILAR=no: una pasada y listo, sin quedarme vigilando.")
         return
     while True:
         quedan = pendientes(partidos)
