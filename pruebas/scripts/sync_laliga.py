@@ -163,6 +163,15 @@ def sincronizar_comp(comp, ahora):
         j["id"]: j["cierre"]
         for j in supabase("GET", f"jornadas?competicion=eq.{comp}&temporada=eq.{TEMPORADA}&select=id,cierre") or []
     }
+    # Lo que ya tenemos guardado de cada partido. football-data a veces devuelve
+    # una copia vieja (de antes de jugarse) y, si nos la creyéramos, borraríamos
+    # resultados buenos. Un partido nunca va "hacia atrás".
+    guardados = {
+        p["id"]: p
+        for p in supabase("GET", f"partidos?jornada_id=like.{comp}-{TEMPORADA}-*"
+                                 "&select=id,goles_l,goles_v,estado") or []
+    }
+    atras = 0
 
     jornadas, partidos = [], []
     for num, (etiqueta, lista) in sorted(grupos.items()):
@@ -188,12 +197,22 @@ def sincronizar_comp(comp, ahora):
                 "goles_v": goles.get("away") if con else None,
                 "estado": m["status"],
             })
+            antes = guardados.get(m["id"])
+            if antes and antes.get("goles_l") is not None and (
+                    (antes["estado"] in ACABADO and m["status"] not in ACABADO)
+                    or (antes["estado"] in EN_JUEGO and not con)):
+                fila = partidos[-1]
+                fila["goles_l"], fila["goles_v"], fila["estado"] = antes["goles_l"], antes["goles_v"], antes["estado"]
+                atras += 1
 
     supabase("POST", "jornadas?on_conflict=id", jornadas, "resolution=merge-duplicates,return=minimal")
     for i in range(0, len(partidos), 200):
         supabase("POST", "partidos?on_conflict=id", partidos[i:i + 200],
                  "resolution=merge-duplicates,return=minimal")
 
+    if atras:
+        print(f"{comp}: la API ha devuelto {atras} partidos más atrasados de lo que ya tengo; "
+              "no los toco.", flush=True)
     jugando = sum(1 for p in partidos if p["estado"] in EN_JUEGO)
     acabados = sum(1 for p in partidos if p["estado"] in ACABADO)
     hora = datetime.now(MADRID).strftime("%H:%M")
