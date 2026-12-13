@@ -111,6 +111,26 @@ marcadores en directo y resultados finales.
 - **GitHub Actions**: si el repositorio pasa 60 días sin cambios, GitHub desactiva las
   tareas programadas y te avisa por correo. Basta con volver a activarlas en **Actions**.
 
+## Vigilante del robot
+
+GitHub a veces pierde la máquina del robot en mitad de un partido (error *"The hosted
+runner lost communication with the server"*) y sus tareas programadas casi nunca salen
+a su hora, así que el robot podía quedarse parado horas. Para eso está el **vigilante**:
+
+- Supabase (pg_cron) llama cada 5 min a la Edge Function `vigia`
+  (`supabase/functions/vigia/index.ts`).
+- Si hay un partido de LaLiga en juego (o a 5 min de empezar) y LaLiga lleva más de
+  10 min sin actualizarse, cancela la pasada colgada del robot (si la hay) y lanza otra.
+- Fuera de los partidos no hace nada.
+- Necesita el secreto **`GH_TOKEN_VIGIA`** en Supabase → **Edge Functions → Secrets**:
+  un token *fine-grained* de GitHub solo para el repo `Quiniela` con permiso
+  **Actions: Read and write**. Sin él solo dice lo que haría. Cuando caduque, crea otro y
+  cámbialo ahí.
+- En pruebas funciona en modo simulacro (no lanza nada).
+- Para ver qué ha decidido: Supabase → SQL Editor →
+  `select created, content from net._http_response order by created desc limit 20;`
+- Para pararlo: `select cron.unschedule('vigia-robot');`
+
 ## Arreglos a mano
 
 **Alguien ha olvidado su PIN.** Como organizador lo arreglas desde la propia web, sin
@@ -144,4 +164,6 @@ sobrescribir con lo que diga la API en su siguiente pasada.
 | `supabase/schema.sql` | Tablas y permisos de la base de datos |
 | `scripts/sync_laliga.py` | Robot que baja jornadas y resultados |
 | `.github/workflows/sync.yml` | Lanza el robot; los días de partido se queda vigilando y actualiza cada 2 min |
+| `supabase/functions/vigia/` | Vigilante: relanza el robot si se cae en mitad de un partido |
+| `pruebas/migraciones/005_vigia.sql` | Programa el vigilante cada 5 min (pg_cron) |
 | `scripts/avisos.py`, `.github/workflows/avisos.yml` | Avisos al móvil 2 h antes de cada jornada (se activan en Ligas → Avisos al móvil) |
