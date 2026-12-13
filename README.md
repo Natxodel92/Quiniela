@@ -165,5 +165,5 @@ sobrescribir con lo que diga la API en su siguiente pasada.
 | `scripts/sync_laliga.py` | Robot que baja jornadas y resultados |
 | `.github/workflows/sync.yml` | Lanza el robot; los días de partido se queda vigilando y actualiza cada 2 min |
 | `supabase/functions/vigia/` | Vigilante: relanza el robot si se cae en mitad de un partido |
-| `pruebas/migraciones/005_vigia.sql` | Programa el vigilante cada 5 min (pg_cron) |
+| `supabase/vigia.sql` | Programa el vigilante cada 5 min (pg_cron) |
 | `scripts/avisos.py`, `.github/workflows/avisos.yml` | Avisos al móvil 2 h antes de cada jornada (se activan en Ligas → Avisos al móvil) |

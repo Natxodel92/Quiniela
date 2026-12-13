@@ -1,10 +1,10 @@
 -- =====================================================================
---  El Porrazo · migración 005: vigilante del robot de resultados
+--  El Porrazo · vigilante del robot de resultados
 --  Cada 5 min llama a la Edge Function "vigia" (supabase/functions/vigia),
 --  que relanza el robot de GitHub si se ha caído en mitad de un partido.
 --
---  Para la web buena, la misma migración cambiando la URL por la del
---  proyecto bueno (omtridcaktskigdctbbw).
+--  Ya aplicado en los dos proyectos. La URL es la del proyecto:
+--    web buena: omtridcaktskigdctbbw · pruebas: qsxxpnypqupkaacdvtsf
 -- =====================================================================
 create extension if not exists pg_cron with schema pg_catalog;
 create extension if not exists pg_net with schema extensions;
@@ -15,7 +15,7 @@ select cron.schedule(
   '*/5 * * * *',
   $$
   select net.http_post(
-    url := 'https://qsxxpnypqupkaacdvtsf.supabase.co/functions/v1/vigia',
+    url := 'https://omtridcaktskigdctbbw.supabase.co/functions/v1/vigia',
     headers := '{"Content-Type": "application/json"}'::jsonb,
     body := '{}'::jsonb,
     timeout_milliseconds := 30000
