@@ -17,7 +17,7 @@ const store = {
 };
 
 const S = {
-  loading: true, error: null, user: null, perfil: null,
+  loading: true, error: null, sinConexion: !(window.QUINIELA_CONFIG && window.supabase), user: null, perfil: null,
   competiciones: [], jornadas: [], partidos: [], porJornada: {}, mios: {}, ajenos: {},
   ligas: [], miembros: [], perfiles: {}, entregados: {},
   liga: store.get("liga"), comp: store.get("comp"), tab: "jornada", selPor: {}, selFijada: {},
@@ -221,6 +221,7 @@ function render(suave){
   const a = document.activeElement;
   if (suave && a && (a.tagName === "INPUT" || a.tagName === "SELECT") && app.contains(a)) { S.pending = true; return; }
   S.pending = false;
+  if (!S.loading) window.porrazoListo = true;
   app.replaceChildren(...vista());
 }
 document.addEventListener("focusout", () => setTimeout(() => {
@@ -234,7 +235,14 @@ function flash(key, k, t){
 }
 const msgEl = key => S.msg[key] ? h("div", { class: "msg " + S.msg[key].k, text: S.msg[key].t }) : null;
 
+function avisoConexion(){
+  return h("div", { class: "empty" }, h("strong", { text: "No llega la conexión" }),
+    "En días de partido de LaLiga algunas operadoras bloquean webs como esta. " +
+    "Prueba con datos móviles, con una VPN fuera de España o un poco más tarde.",
+    h("div", { style: "margin-top:14px" }, h("button", { class: "btn small", onclick: () => location.reload() }, "Reintentar")));
+}
 function vista(){
+  if (S.sinConexion) return [cabecera(), avisoConexion()];
   if (!configurada) return [cabecera(), h("div", { class: "empty" }, h("strong", { text: "Falta configurar Supabase" }),
     "Abre config.js y pega la URL y la anon key de tu proyecto.")];
   if (S.loading) return [cabecera(), h("div", { class: "empty", text: "Cargando la quiniela…" })];
@@ -822,9 +830,13 @@ async function salirLiga(l){
 }
 
 /* ---------- arranque ---------- */
+/* Si Supabase no contesta (bloqueos de LaLiga, sin cobertura…), no se queda esperando para siempre */
+function conTiempo(p, ms){
+  return Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("sin respuesta")), ms))]);
+}
 async function recargar(suave){
-  try { await cargar(); S.error = null; }
-  catch(e){ console.error(e); if (!suave) S.error = "No se han podido cargar los datos. Revisa la conexión."; }
+  try { await conTiempo(cargar(), 20000); S.error = null; S.sinConexion = false; }
+  catch(e){ console.error(e); if (!suave) S.error = "No se han podido cargar los datos. Revisa la conexión: en días de partido de LaLiga algunas operadoras bloquean webs como esta."; }
   render(suave);
 }
 async function arrancar(){
@@ -858,7 +870,9 @@ async function boot(){
   const qs = new URLSearchParams(location.search);
   const cod = qs.get("unirse");
   if (cod) store.set("unirse", cod.trim().toUpperCase());
-  const { data } = await sb.auth.getSession();
+  let data;
+  try { ({ data } = await conTiempo(sb.auth.getSession(), 20000)); }
+  catch(e){ console.error(e); S.sinConexion = true; S.loading = false; render(); return; }
   if (cod || location.hash.includes("access_token")) history.replaceState(null, "", location.pathname);
   S.user = data.session ? data.session.user : null;
   sb.auth.onAuthStateChange((_ev, session) => {

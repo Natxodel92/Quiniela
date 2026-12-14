@@ -181,8 +181,20 @@ table.grid{border-collapse:collapse;font-size:14px;min-width:100%}
 <body>
 <div style="background:#111;color:#FFD400;text-align:center;font:700 12px/1 system-ui,sans-serif;letter-spacing:.08em;padding:7px 0">ENTORNO DE PRUEBAS · no es la quiniela de verdad</div>
 <div class="wrap" id="app"><div class="empty">Cargando la quiniela…</div></div>
+<script>
+// Si en 15 s la web no ha arrancado (sin conexión, bloqueos de LaLiga…), lo dice en vez de quedarse cargando
+window.porrazoSinConexion = function(){
+  var app = document.getElementById("app");
+  app.innerHTML = '<div class="empty"><strong>No llega la conexión</strong>' +
+    'En días de partido de LaLiga algunas operadoras bloquean webs como esta. ' +
+    'Prueba con datos móviles, con una VPN fuera de España o un poco más tarde.' +
+    '<div style="margin-top:14px"><button class="btn small" type="button">Reintentar</button></div></div>';
+  app.querySelector("button").onclick = function(){ location.reload(); };
+};
+setTimeout(function(){ if (!window.porrazoListo) window.porrazoSinConexion(); }, 15000);
+</script>
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="supabase.js"></script>
 <script src="app.js"></script>
 <script>
 if ("serviceWorker" in navigator) {

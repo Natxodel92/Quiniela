@@ -2,8 +2,8 @@
 // Permite instalar La Quiniela en el móvil y abrirla aunque falle la conexión.
 // Siempre intenta bajar la versión nueva primero; si no hay red, usa la guardada.
 const PREFIJO = "porrazo-pruebas-";
-const CACHE = PREFIJO + "v5";
-const BASE = ["./", "./index.html", "./app.js", "./config.js", "./manifest.webmanifest", "./icons/icon-192.png"];
+const CACHE = PREFIJO + "v6";
+const BASE = ["./", "./index.html", "./app.js", "./config.js", "./supabase.js", "./manifest.webmanifest", "./icons/icon-192.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));
@@ -19,8 +19,14 @@ self.addEventListener("fetch", e => {
   e.respondWith(
     // no-cache: pregunta siempre a GitHub si hay versión nueva (si no la hay, no baja nada)
     fetch(e.request, { cache: "no-cache" })
-      .then(r => { const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); return r; })
-      .catch(() => caches.match(e.request).then(r => r || caches.match("./index.html")))
+      .then(r => {
+        if (r.ok){ const copia = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copia)); }
+        return r;
+      })
+      // Sin red: lo guardado. La página principal solo sustituye a páginas, nunca a un .js
+      // (si no, la app se cree sin configurar y muestra un mensaje que no toca)
+      .catch(() => caches.match(e.request).then(r => r ||
+        (e.request.mode === "navigate" ? caches.match("./index.html") : Response.error())))
   );
 });
 
