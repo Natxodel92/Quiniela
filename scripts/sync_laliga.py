@@ -57,6 +57,9 @@ EN_JUEGO = {"IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT"}
 
 CON_MARCADOR = EN_JUEGO | {"FINISHED", "AWARDED"}
 SIN_JUGAR = {"POSTPONED", "CANCELLED", "SUSPENDED"}
+# Un partido que se juega más de 4 días antes que el grueso de su jornada es un
+# "adelantado": se cierra a su hora y no cierra la jornada entera.
+ADELANTADO = timedelta(days=4)
 
 # Nombres en castellano, buscando por trozos del nombre oficial
 NOMBRES = [
@@ -70,7 +73,11 @@ NOMBRES = [
     ("valencia", "Valencia"), ("villarreal", "Villarreal"), ("oviedo", "Real Oviedo"),
     ("valladolid", "Real Valladolid"), ("las palmas", "Las Palmas"), ("legan", "Leganés"),
     ("granada", "Granada"), ("cádiz", "Cádiz"), ("almería", "Almería"),
+    ("santander", "Racing Santander"),
 ]
+# Trozos que también llevan equipos de fuera ("Racing Club de Lens"): solo
+# valen en LaLiga; en la Champions hace falta algo más claro ("santander")
+SOLO_EN_LALIGA = {"racing", "deportivo"}
 
 
 def nombre(team, comp="PD"):
@@ -80,7 +87,7 @@ def nombre(team, comp="PD"):
     for campo in ("shortName", "name"):
         texto = (team.get(campo) or "").lower()
         for trozo, bonito in NOMBRES:
-            if trozo in texto:
+            if trozo in texto and (comp == "PD" or trozo not in SOLO_EN_LALIGA):
                 return bonito
     return team.get("shortName") or team.get("name") or "?"
 
@@ -149,6 +156,14 @@ def agrupar(comp, matches):
     return grupos
 
 
+def cierre_jornada(partidos):
+    """Hora del primer partido del grueso de la jornada. Los adelantados no
+    cuentan: se cierran solos (migración 005). Referencia: el partido del medio."""
+    horas = sorted(partidos, key=lambda m: fecha(m["utcDate"]))
+    medio = fecha(horas[(len(horas) - 1) // 2]["utcDate"])
+    return next(m["utcDate"] for m in horas if fecha(m["utcDate"]) >= medio - ADELANTADO)
+
+
 def sincronizar_comp(comp, ahora):
     datos = pedir(
         f"https://api.football-data.org/v4/competitions/{comp}/matches?season={SEASON}",
@@ -177,7 +192,7 @@ def sincronizar_comp(comp, ahora):
     for num, (etiqueta, lista) in sorted(grupos.items()):
         jid = f"{comp}-{TEMPORADA}-{num:02d}"
         validos = [m for m in lista if m["status"] not in SIN_JUGAR] or lista
-        cierre = min(m["utcDate"] for m in validos)
+        cierre = cierre_jornada(validos)
         anterior = previas.get(jid)
         if anterior and fecha(anterior) <= ahora:
             cierre = anterior          # una jornada cerrada no se vuelve a abrir
