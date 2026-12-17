@@ -1,25 +1,18 @@
 name: Avisos al móvil (PRUEBAS)
 
-# Manda una notificación 2 h antes de que empiece cada jornada, a los
-# jugadores del entorno de pruebas que tengan los avisos activados.
+# Solo a mano: los avisos automáticos los manda Supabase cada 5 min
+# (supabase/functions/avisos y supabase/avisos.sql), porque GitHub se saltaba
+# casi todas las pasadas programadas. Esto queda de repuesto.
 # Para probar que te llegan: Actions > Avisos al móvil (PRUEBAS) > Run workflow
 # y marca "Mandar un aviso de prueba".
 
 on:
-  schedule:
-    # Cada 15 min, en minutos "raros" (a en punto GitHub va saturado)
-    - cron: "4,19,34,49 * * * *"
   workflow_dispatch:
     inputs:
       prueba:
         description: "Mandar un aviso de prueba a todos los móviles apuntados"
         type: boolean
         default: true
-  # Al cambiar este archivo también manda un aviso de prueba
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/avisos-pruebas.yml"
 
 concurrency:
   group: avisos-pruebas

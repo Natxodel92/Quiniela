@@ -68,9 +68,14 @@ su propia web en GitHub Pages y su propio robot de resultados.
 ## Avisos al móvil (2 h antes de cada jornada)
 
 - Cada jugador los activa en **Ligas → Avisos al móvil**. Se activan por móvil.
-- El robot `.github/workflows/avisos-pruebas.yml` pasa cada 15 min, busca las
-  jornadas que empiezan en menos de 2 h y avisa a quien juegue esa competición
-  en alguna de sus ligas, diciéndole si ya ha entregado o cuántos partidos le faltan.
+- Los manda **Supabase** desde el 17/12/2026, en pruebas y en la buena: una tarea (`supabase/avisos.sql`) llama cada
+  5 min a la función `avisos` (`supabase/functions/avisos/index.ts`). Busca los cierres de
+  las próximas 2 h, adelantados incluidos, y avisa a quien juegue esa competición en
+  alguna de sus ligas, diciéndole si ya ha entregado o cuántos partidos le faltan.
+- Antes lo hacía GitHub Actions, que se saltaba casi todas las pasadas. Su tarea
+  (`avisos-pruebas.yml`) queda de repuesto, solo para lanzarla a mano.
+- Si un aviso no le llega a nadie, se reintenta a los 5 min. Nunca se manda dos veces.
+- Ver qué se ha mandado: `select * from avisos_enviados order by enviado desc;`
 - **Probar que llegan**: Actions → *Avisos al móvil (PRUEBAS)* → Run workflow
   (con "Mandar un aviso de prueba" marcado).
 - La clave pública está en `config.js`; la privada, en la tabla `ajustes_privados`
