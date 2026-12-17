@@ -73,7 +73,11 @@ NOMBRES = [
     ("valencia", "Valencia"), ("villarreal", "Villarreal"), ("oviedo", "Real Oviedo"),
     ("valladolid", "Real Valladolid"), ("las palmas", "Las Palmas"), ("legan", "Leganés"),
     ("granada", "Granada"), ("cádiz", "Cádiz"), ("almería", "Almería"),
+    ("santander", "Racing Santander"),
 ]
+# Trozos que también llevan equipos de fuera ("Racing Club de Lens"): solo
+# valen en LaLiga; en la Champions hace falta algo más claro ("santander")
+SOLO_EN_LALIGA = {"racing", "deportivo"}
 
 
 def nombre(team, comp="PD"):
@@ -83,7 +87,7 @@ def nombre(team, comp="PD"):
     for campo in ("shortName", "name"):
         texto = (team.get(campo) or "").lower()
         for trozo, bonito in NOMBRES:
-            if trozo in texto:
+            if trozo in texto and (comp == "PD" or trozo not in SOLO_EN_LALIGA):
                 return bonito
     return team.get("shortName") or team.get("name") or "?"
 
