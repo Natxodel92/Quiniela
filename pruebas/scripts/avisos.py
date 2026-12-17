@@ -8,6 +8,7 @@ En cada pasada busca las jornadas que empiezan dentro de las próximas 2 h y
 de las que aún no se ha avisado, y avisa a todos los jugadores que tienen
 los avisos activados y juegan esa competición en alguna de sus ligas.
 Si en la misma pasada coinciden varias jornadas, va todo en un solo aviso.
+Los partidos adelantados se cierran a su hora, así que llevan su propio aviso.
 
 Variables:
   SUPABASE_URL, SUPABASE_SERVICE_KEY   como el robot de resultados
@@ -95,8 +96,17 @@ def nombre_jornada(j, comps):
     return f"{comp} · {j['nombre'] or 'Jornada ' + str(j['num'])}"
 
 
+def clave(j):
+    """Una jornada puede dar varios avisos: el suyo y el de cada adelantado"""
+    return j["id"], fecha(j["cierre"])
+
+
 def estado_quiniela(uid, j, partidos, picks):
     ps = [p for p in partidos.get(j["id"], []) if p["estado"] not in SIN_JUGAR]
+    if j.get("adelantado"):               # solo los que se cierran a esa hora
+        ps = [p for p in ps if fecha(p["inicio"]) == fecha(j["cierre"])]
+    else:                                 # los adelantados ya se han cerrado aparte
+        ps = [p for p in ps if fecha(p["inicio"]) >= fecha(j["cierre"])]
     hechos = sum(1 for p in ps if (uid, p["id"]) in picks)
     return hechos, len(ps)
 
@@ -106,20 +116,40 @@ def mensaje(uid, js, comps, partidos, picks):
         j = js[0]
         hechos, total = estado_quiniela(uid, j, partidos, picks)
         titulo = f"⏰ {nombre_jornada(j, comps)} empieza a las {hora(fecha(j['cierre']))}"
+        if j.get("adelantado"):
+            titulo = f"⏰ Adelantado de {nombre_jornada(j, comps)}: empieza a las {hora(fecha(j['cierre']))}"
         if total and hechos >= total:
             cuerpo = "Ya tienes tu quiniela entregada ✅ Puedes cambiarla hasta el pitido."
         elif hechos:
             cuerpo = f"Te faltan {total - hechos} de {total} partidos. ¡Rellénala antes del pitido!"
         else:
             cuerpo = "Aún no has rellenado tu quiniela. ¡Que no se te pase!"
-        return {"title": titulo, "body": cuerpo, "tag": j["id"], "url": WEB}
+        return {"title": titulo, "body": cuerpo, "tag": f"{j['id']}-{j['cierre']}", "url": WEB}
     lineas = []
     for j in js:
         hechos, total = estado_quiniela(uid, j, partidos, picks)
         falta = "✅" if total and hechos >= total else f"te faltan {total - hechos}"
-        lineas.append(f"{nombre_jornada(j, comps)} · {hora(fecha(j['cierre']))} · {falta}")
-    return {"title": f"⏰ {len(js)} jornadas empiezan en menos de 2 h", "body": "\n".join(lineas),
+        lineas.append(f"{'Adelantado ' if j.get('adelantado') else ''}{nombre_jornada(j, comps)} · {hora(fecha(j['cierre']))} · {falta}")
+    que = "cierres" if any(j.get("adelantado") for j in js) else "jornadas"
+    return {"title": f"⏰ {len(js)} {que} en menos de 2 h", "body": "\n".join(lineas),
             "tag": "varias-" + js[0]["id"], "url": WEB}
+
+
+def adelantados(campos, desde, hasta):
+    """Partidos que empiezan en esa franja antes de que se cierre su jornada"""
+    ps = supabase("GET", "partidos?select=jornada_id,inicio,estado"
+                  f"&inicio=gt.{urllib.parse.quote(desde)}&inicio=lte.{urllib.parse.quote(hasta)}&order=inicio")
+    ps = [p for p in ps if p["estado"] not in SIN_JUGAR]
+    if not ps:
+        return []
+    de = {j["id"]: j for j in supabase("GET", f"jornadas?select={campos}&id=in.{lista({p['jornada_id'] for p in ps})}")}
+    salida = {}
+    for p in ps:
+        j = de[p["jornada_id"]]
+        if fecha(p["inicio"]) < fecha(j["cierre"]):
+            a = {**j, "cierre": p["inicio"], "adelantado": True}
+            salida[clave(a)] = a
+    return list(salida.values())
 
 
 def main():
@@ -141,15 +171,16 @@ def main():
     campos = "id,num,cierre" if SOLO_LALIGA else "id,competicion,num,nombre,cierre"
     js = supabase("GET", f"jornadas?select={campos}"
                   f"&cierre=gt.{urllib.parse.quote(desde)}&cierre=lte.{urllib.parse.quote(hasta)}&order=cierre")
+    js += adelantados(campos, desde, hasta)
     if not js:
         print("Ninguna jornada empieza en las próximas horas.")
         return
     if SOLO_LALIGA:
         for j in js:
             j.update(competicion="PD", nombre=None)
-    hechos = supabase("GET", f"avisos_enviados?select=jornada_id,cierre&jornada_id=in.{lista(j['id'] for j in js)}")
+    hechos = supabase("GET", f"avisos_enviados?select=jornada_id,cierre&jornada_id=in.{lista({j['id'] for j in js})}")
     ya = {(a["jornada_id"], fecha(a["cierre"])) for a in hechos}
-    nuevas = [j for j in js if (j["id"], fecha(j["cierre"])) not in ya]
+    nuevas = [j for j in js if clave(j) not in ya]
     if not nuevas:
         print("Ya se ha avisado de todas las jornadas próximas.")
         return
@@ -159,7 +190,7 @@ def main():
     usuarios = sorted({s["user_id"] for s in subs})
     partidos, picks, comps_de = {}, set(), {}
     if usuarios:
-        for p in supabase("GET", f"partidos?select=id,jornada_id,estado&jornada_id=in.{lista(j['id'] for j in nuevas)}"):
+        for p in supabase("GET", f"partidos?select=id,jornada_id,inicio,estado&jornada_id=in.{lista({j['id'] for j in nuevas})}"):
             partidos.setdefault(p["jornada_id"], []).append(p)
         ids = [p["id"] for ps in partidos.values() for p in ps]
         if ids:
@@ -173,7 +204,7 @@ def main():
             for m in supabase("GET", f"miembros?select=liga_id,user_id&user_id=in.{lista(usuarios)}"):
                 comps_de.setdefault(m["user_id"], set()).update(ligas.get(m["liga_id"], []))
 
-    enviados = {j["id"]: 0 for j in nuevas}
+    enviados = {clave(j): 0 for j in nuevas}
     for uid in usuarios:
         suyas = [j for j in nuevas if j["competicion"] in comps_de.get(uid, set())]
         if not suyas:
@@ -182,14 +213,14 @@ def main():
         for s in (s for s in subs if s["user_id"] == uid):
             if enviar(s, aviso, vapid):
                 for j in suyas:
-                    enviados[j["id"]] += 1
+                    enviados[clave(j)] += 1
         print(f"  {aviso['title']}")
 
     supabase("POST", "avisos_enviados", [
-        {"jornada_id": j["id"], "cierre": j["cierre"], "moviles": enviados[j["id"]]} for j in nuevas
+        {"jornada_id": j["id"], "cierre": j["cierre"], "moviles": enviados[clave(j)]} for j in nuevas
     ], prefer="resolution=ignore-duplicates")
     for j in nuevas:
-        print(f"{nombre_jornada(j, comps)} ({hora(fecha(j['cierre']))}): avisados {enviados[j['id']]} móviles")
+        print(f"{nombre_jornada(j, comps)} ({hora(fecha(j['cierre']))}): avisados {enviados[clave(j)]} móviles")
 
 
 if __name__ == "__main__":

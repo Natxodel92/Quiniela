@@ -50,6 +50,21 @@ su propia web en GitHub Pages y su propio robot de resultados.
   (la buena tiene su propio par de claves; su robot es `.github/workflows/avisos.yml`
   con `SOLO_LALIGA` hasta que reciba las migraciones 001-003).
 
+- `migraciones/005_partidos_adelantados.sql`: los partidos adelantados se cierran a su
+  hora. **Aplicada en pruebas** el 17/12/2026. Pendiente en la buena (ver abajo).
+
+## En prueba desde el 17/12/2026 (aún no está en la web buena)
+
+- **Partidos adelantados.** Si un partido se juega más de 4 días antes que el grueso de
+  su jornada, se cierra a su hora y el resto de la jornada sigue abierta. Suma puntos en
+  cuanto se juega y tiene su propio aviso. Las jornadas ya cerradas (como la 23 de
+  LaLiga) siguen cerradas. Caso real para verlo: Liga Portugal, jornada 17.
+- **Quien entra tarde en una liga empieza de cero.** Solo le cuentan los partidos que se
+  cierran después de unirse. Si alguien sale de una liga y vuelve a entrar, también
+  empieza de cero.
+- **Al pasarlo a la buena**: primero la migración 005 en Supabase y después, a la vez,
+  `app.js`, `scripts/sync_laliga.py` y `scripts/avisos.py`.
+
 ## Avisos al móvil (2 h antes de cada jornada)
 
 - Cada jugador los activa en **Ligas → Avisos al móvil**. Se activan por móvil.
