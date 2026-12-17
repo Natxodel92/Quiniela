@@ -131,6 +131,16 @@ a su hora, así que el robot podía quedarse parado horas. Para eso está el **v
   `select created, content from net._http_response order by created desc limit 20;`
 - Para pararlo: `select cron.unschedule('vigia-robot');`
 
+## Copia de seguridad
+
+- Cada madrugada Supabase guarda una copia de jugadores, ligas, partidos y pronósticos en
+  **Storage → copias** (privado, aparte de la base de datos; unos 60 KB cada una).
+- Se conservan las de los últimos 14 días y la de cada lunes durante un año.
+- Para recuperar algo borrado: `supabase/restaurar.sql` (los pasos están dentro).
+- Las copias viven en el mismo proyecto de Supabase: de vez en cuando, descarga una desde
+  **Storage → copias** y guárdala en tu ordenador. Lleva las cuentas de los jugadores: no la
+  compartas ni la subas a este repositorio, que es público.
+
 ## Arreglos a mano
 
 **Alguien ha olvidado su PIN.** Como organizador lo arreglas desde la propia web, sin
@@ -165,6 +175,7 @@ sobrescribir con lo que diga la API en su siguiente pasada.
 | `scripts/sync_laliga.py` | Robot que baja jornadas y resultados |
 | `.github/workflows/sync.yml` | Lanza el robot; los días de partido se queda vigilando y actualiza cada 2 min |
 | `supabase/functions/vigia/` | Vigilante: relanza el robot si se cae en mitad de un partido |
+| `supabase/functions/copias/`, `supabase/copias.sql`, `supabase/restaurar.sql` | Copia de seguridad diaria y cómo recuperarla |
 | `supabase/vigia.sql` | Programa el vigilante cada 5 min (pg_cron) |
 | `supabase/functions/avisos/`, `supabase/avisos.sql` | Avisos al móvil 2 h antes de cada jornada; los manda Supabase cada 5 min (se activan en Ligas → Avisos al móvil) |
 | `scripts/avisos.py`, `.github/workflows/avisos.yml` | Repuesto de los avisos, solo para lanzarlo a mano |
