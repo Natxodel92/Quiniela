@@ -98,7 +98,7 @@ button{cursor:pointer}
 .teams{padding:8px 8px 8px 10px;display:grid;gap:6px;min-width:0}
 .team{font-weight:600;height:28px;line-height:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scores{display:grid;gap:6px;padding:8px 0;align-content:center;justify-items:center}
-.scores input{width:44px;height:28px;text-align:center;font:700 19px "Barlow Condensed",sans-serif;border:1px solid var(--line);border-radius:4px;background:var(--bg);padding:0;-moz-appearance:textfield}
+.scores input{scroll-margin-bottom:110px;width:44px;height:28px;text-align:center;font:700 19px "Barlow Condensed",sans-serif;border:1px solid var(--line);border-radius:4px;background:var(--bg);padding:0;-moz-appearance:textfield}
 .scores input::-webkit-inner-spin-button,.scores input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 .scores .v{height:28px;line-height:28px;font:700 19px "Barlow Condensed",sans-serif}
 .scores .v.real{color:var(--muted);font-weight:600}
@@ -115,6 +115,12 @@ button{cursor:pointer}
 .colhead span:nth-child(2){text-align:left;padding-left:10px}
 
 .bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;flex-wrap:wrap}
+.fija{position:sticky;bottom:0;z-index:5;margin:0 -14px;padding:10px 14px;background:var(--bg);border-top:1px solid var(--line)}
+.fija .bar{margin-top:0;flex-wrap:nowrap}
+.fija .note{flex:1 1 auto;min-width:0;line-height:1.3}
+.fija .note.sin{color:var(--red);font-weight:600}
+.fija .btn{flex:0 0 auto}
+.fija .msg{margin:0 0 8px}
 .btn{border:0;border-radius:6px;padding:11px 18px;font:700 18px "Barlow Condensed",sans-serif;background:var(--red);color:var(--onred)}
 .btn:disabled{opacity:.5;cursor:default}
 .btn.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line)}

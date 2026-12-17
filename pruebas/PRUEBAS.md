@@ -62,8 +62,12 @@ su propia web en GitHub Pages y su propio robot de resultados.
 - **Quien entra tarde en una liga empieza de cero.** Solo le cuentan los partidos que se
   cierran después de unirse. Si alguien sale de una liga y vuelve a entrar, también
   empieza de cero.
+- **Borrador y botón fijo.** Lo que escribes se guarda solo en el móvil hasta que pulsas
+  Guardar, y el botón queda siempre a la vista. Avisa si tienes cambios sin guardar.
+- **El Lens** ya no sale como «Racing Santander» en la Champions, y en Ligas ya no
+  aparece la palabra «null».
 - **Al pasarlo a la buena**: primero la migración 005 en Supabase y después, a la vez,
-  `app.js`, `scripts/sync_laliga.py` y `scripts/avisos.py`.
+  `app.js`, los estilos de `index.html`, `scripts/sync_laliga.py` y `scripts/avisos.py`.
 
 ## Avisos al móvil (2 h antes de cada jornada)
 

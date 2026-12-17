@@ -575,12 +575,32 @@ function celdaHora(p, n){
   return h("div", { class: "time" }, nro, h("span", { text: fmtHora(p.inicio) }));
 }
 
+/* Lo que escribes se guarda solo en este móvil hasta que pulses Guardar: si
+   recargas o se cierra la web, sigue ahí. No cuenta hasta guardarlo. */
+const claveBorradores = () => "borradores:" + S.user.id;
+function borradores(){
+  try { return JSON.parse(store.get(claveBorradores())) || {}; } catch(e){ return {}; }
+}
+function apuntarBorrador(j, d){
+  const todos = borradores();
+  // de paso se tiran los de jornadas ya cerradas
+  for (const id in todos){ const x = S.jornadas.find(y => y.id === id); if (!x || cerrada(x)) delete todos[id]; }
+  if (d && hayCambios(j, d)) todos[j.id] = { t: ahora(), d }; else delete todos[j.id];
+  store.set(claveBorradores(), Object.keys(todos).length ? JSON.stringify(todos) : null);
+}
+const guardado = p => { const m = S.mios[p.id]; return m ? [String(m.goles_l), String(m.goles_v)] : ["", ""]; };
+function hayCambios(j, d){
+  return partidosDe(j).some(p => !cerradoP(p, j) && d[p.id] && d[p.id].join("-") !== guardado(p).join("-"));
+}
 function borrador(j){
   if (S.draft[j.id]) return S.draft[j.id];
   const d = {};
+  const b = borradores()[j.id];
   for (const p of partidosDe(j)){
-    const m = S.mios[p.id];
-    d[p.id] = m ? [String(m.goles_l), String(m.goles_v)] : ["", ""];
+    const m = S.mios[p.id], x = b && b.d && b.d[p.id];
+    // si después lo guardaste desde otro móvil, vale lo guardado
+    const vale = Array.isArray(x) && x.length === 2 && !(m && m.actualizado && Date.parse(m.actualizado) > b.t);
+    d[p.id] = vale ? x.map(String) : guardado(p);
   }
   return S.draft[j.id] = d;
 }
@@ -597,7 +617,7 @@ function boletoAbierto(j){
     const signs = h("div", { class: "signs", "aria-hidden": "true" }, ["1", "X", "2"].map(s => h("span", { class: "sign", "data-s": s, text: s })));
     const inp = k => h("input", { type: "number", inputmode: "numeric", min: "0", max: "30", value: d[p.id][k],
       "aria-label": "Goles " + (k === 0 ? p.local : p.visitante),
-      oninput: e => { d[p.id][k] = e.target.value; pintarSignos(row, d[p.id][0], d[p.id][1]); } });
+      oninput: e => { d[p.id][k] = e.target.value; pintarSignos(row, d[p.id][0], d[p.id][1]); apuntarBorrador(j, d); pintarNota(); } });
     const row = h("div", { class: "row" }, celdaHora(p, n),
       h("div", { class: "teams" }, h("div", { class: "team", text: p.local }), h("div", { class: "team", text: p.visitante })),
       h("div", { class: "scores" }, inp(0), inp(1)), signs);
@@ -606,15 +626,23 @@ function boletoAbierto(j){
   });
   const abiertos = ps.filter(p => !cerradoP(p, j));
   const hechos = abiertos.filter(p => S.mios[p.id]).length;
+  const nota = h("span", { class: "note" });
+  const pintarNota = () => {
+    const sin = hayCambios(j, d);
+    nota.classList.toggle("sin", sin);
+    nota.textContent = sin ? "Cambios sin guardar. No cuentan hasta que los guardes."
+      : hechos ? `Guardados ${hechos} de ${abiertos.length}. Puedes cambiarlos hasta el cierre.` : `Rellena los ${abiertos.length} partidos.`;
+  };
+  pintarNota();
   const antes = abiertos.filter(p => adelantado(p, j));
   return h("div", {},
     antes.length ? h("p", { class: "note", style: "margin:0 0 8px" }, h("b", { text: "Ojo, adelantado: " }),
       antes.map(p => `${p.local} - ${p.visitante} se cierra antes, el ${fmtFecha(p.inicio)}`).join("; ") + ".") : null,
     box,
-    h("div", { class: "bar" },
-      h("span", { class: "note", text: hechos ? `Tienes guardados ${hechos} de ${abiertos.length} partidos. Puedes cambiarlos hasta el cierre.` : `Rellena los ${abiertos.length} partidos.` }),
-      h("button", { class: "btn", onclick: () => guardar(j) }, hechos ? "Actualizar quiniela" : "Guardar quiniela")),
-    msgEl("save_" + j.id));
+    // Fija abajo mientras rellenas: el botón siempre a mano
+    h("div", { class: "fija" }, msgEl("save_" + j.id),
+      h("div", { class: "bar" }, nota,
+        h("button", { class: "btn", onclick: () => guardar(j) }, hechos ? "Actualizar quiniela" : "Guardar quiniela"))));
 }
 /* Partido adelantado ya cerrado dentro de una jornada que sigue abierta */
 function filaAdelantado(p, n){
@@ -643,6 +671,7 @@ async function guardar(j){
   const { error } = await sb.from("pronosticos").upsert(filas, { onConflict: "user_id,partido_id" });
   if (error) return flash(key, "err", /row-level|42501/i.test(error.message + error.code) ? "Algún partido ya se ha cerrado. Recarga la página y vuelve a guardar." : "No se ha podido guardar. Prueba otra vez.");
   for (const f of filas) S.mios[f.partido_id] = f;
+  apuntarBorrador(j, null); delete S.draft[j.id];   // ya está guardado de verdad
   const total = abiertos.length;
   for (const k in S.entregados) if (k.startsWith(j.id + "|")) delete S.entregados[k];
   flash(key, "ok", filas.length === total ? "Quiniela guardada." : `Guardados ${filas.length} de ${total}. Te faltan ${total - filas.length}.`);
@@ -792,7 +821,8 @@ function miembrosLista(l){
           "aria-label": "PIN nuevo para " + nombre(uid), oninput: e => { resetState.pin = e.target.value; } }),
         h("button", { class: "btn small", type: "submit" }, "Guardar"),
         h("button", { class: "btn ghost small", type: "button", onclick: () => { resetState.uid = null; render(); } }, "Cancelar")));
-    fila.append(msgEl("reset_" + uid));
+    const aviso = msgEl("reset_" + uid);
+    if (aviso) fila.append(aviso);
     return fila;
   }));
 }
@@ -914,6 +944,7 @@ async function salir(){
   if (AV.estado === "si") await quitarAvisos(true);
   await sb.auth.signOut();
   S.user = null; S.perfil = null; S.login = { modo: "entrar" };
+  S.draft = {};   // el siguiente jugador de este móvil no ve lo que escribió este
   render();
 }
 
