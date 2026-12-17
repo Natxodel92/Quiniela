@@ -4,8 +4,8 @@
 --  que avisa 2 h antes de cada cierre. Sustituye a la tarea de GitHub
 --  Actions, que se saltaba casi todas las pasadas.
 --
---  Aplicado en pruebas el 17/12/2026. Pendiente en la web buena: allí la URL
---  es https://omtridcaktskigdctbbw.supabase.co/functions/v1/avisos
+--  Aplicado en pruebas y en la web buena el 17/12/2026. La URL es la del proyecto:
+--    web buena: omtridcaktskigdctbbw · pruebas: qsxxpnypqupkaacdvtsf
 --  Requiere pg_cron y pg_net (ya activados por supabase/vigia.sql).
 -- =====================================================================
 
@@ -19,7 +19,7 @@ select cron.schedule(
   '1-59/5 * * * *',
   $$
   select net.http_post(
-    url := 'https://qsxxpnypqupkaacdvtsf.supabase.co/functions/v1/avisos',
+    url := 'https://omtridcaktskigdctbbw.supabase.co/functions/v1/avisos',
     headers := jsonb_build_object('Content-Type', 'application/json',
       'x-clave', (select valor from public.ajustes_privados where clave = 'clave_avisos')),
     body := '{}'::jsonb,

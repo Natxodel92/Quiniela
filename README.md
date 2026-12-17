@@ -166,4 +166,5 @@ sobrescribir con lo que diga la API en su siguiente pasada.
 | `.github/workflows/sync.yml` | Lanza el robot; los días de partido se queda vigilando y actualiza cada 2 min |
 | `supabase/functions/vigia/` | Vigilante: relanza el robot si se cae en mitad de un partido |
 | `supabase/vigia.sql` | Programa el vigilante cada 5 min (pg_cron) |
-| `scripts/avisos.py`, `.github/workflows/avisos.yml` | Avisos al móvil 2 h antes de cada jornada (se activan en Ligas → Avisos al móvil) |
+| `supabase/functions/avisos/`, `supabase/avisos.sql` | Avisos al móvil 2 h antes de cada jornada; los manda Supabase cada 5 min (se activan en Ligas → Avisos al móvil) |
+| `scripts/avisos.py`, `.github/workflows/avisos.yml` | Repuesto de los avisos, solo para lanzarlo a mano |

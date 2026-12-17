@@ -1,26 +1,19 @@
 name: Avisos al móvil
 
-# Manda una notificación 2 h antes de que empiece cada jornada a los
-# jugadores que tengan los avisos activados (Ligas > Avisos al móvil).
+# Solo a mano: los avisos automáticos los manda Supabase cada 5 min
+# (supabase/functions/avisos y supabase/avisos.sql), porque GitHub se saltaba
+# casi todas las pasadas programadas. Esto queda de repuesto.
 # Para probar que te llegan: Actions > Avisos al móvil > Run workflow
-# con "Mandar un aviso de prueba" marcado.
+# con "Mandar un aviso de prueba" marcado (les llega a TODOS los jugadores
+# que tengan los avisos activados).
 
 on:
-  schedule:
-    # Cada 15 min, en minutos "raros" (a en punto GitHub va saturado)
-    - cron: "2,17,32,47 * * * *"
   workflow_dispatch:
     inputs:
       prueba:
         description: "Mandar un aviso de prueba a todos los móviles apuntados"
         type: boolean
         default: true
-  # Al cambiar el robot de avisos, una pasada normal enseguida (no de prueba)
-  push:
-    branches: [main]
-    paths:
-      - "scripts/avisos.py"
-      - ".github/workflows/avisos.yml"
 
 concurrency:
   group: avisos
