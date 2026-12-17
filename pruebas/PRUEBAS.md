@@ -51,9 +51,9 @@ su propia web en GitHub Pages y su propio robot de resultados.
   con `SOLO_LALIGA` hasta que reciba las migraciones 001-003).
 
 - `migraciones/005_partidos_adelantados.sql`: los partidos adelantados se cierran a su
-  hora. **Aplicada en pruebas** el 17/12/2026. Pendiente en la buena (ver abajo).
+  hora. **Aplicada en pruebas y en la buena** el 17/12/2026.
 
-## En prueba desde el 17/12/2026 (aún no está en la web buena)
+## Últimos cambios (en pruebas y en la web buena desde el 17/12/2026)
 
 - **Partidos adelantados.** Si un partido se juega más de 4 días antes que el grueso de
   su jornada, se cierra a su hora y el resto de la jornada sigue abierta. Suma puntos en
@@ -66,8 +66,6 @@ su propia web en GitHub Pages y su propio robot de resultados.
   Guardar, y el botón queda siempre a la vista. Avisa si tienes cambios sin guardar.
 - **El Lens** ya no sale como «Racing Santander» en la Champions, y en Ligas ya no
   aparece la palabra «null».
-- **Al pasarlo a la buena**: primero la migración 005 en Supabase y después, a la vez,
-  `app.js`, los estilos de `index.html`, `scripts/sync_laliga.py` y `scripts/avisos.py`.
 
 ## Avisos al móvil (2 h antes de cada jornada)
 

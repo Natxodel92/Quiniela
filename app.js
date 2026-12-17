@@ -48,6 +48,14 @@ const cerrada = j => ahora() >= new Date(j.cierre).getTime();
 const EN_JUEGO = new Set(["IN_PLAY", "PAUSED", "EXTRA_TIME", "PENALTY_SHOOTOUT"]);
 const ACABADO = new Set(["FINISHED", "AWARDED"]);
 const APLAZADO = new Set(["POSTPONED", "CANCELLED", "SUSPENDED"]);
+/* Cada partido se cierra con su jornada, salvo los adelantados: esos, a su
+   hora (igual que jornada_cerrada() en la base de datos, migración 005). */
+const cierreDe = (p, j) => {
+  const c = new Date(j.cierre).getTime();
+  return APLAZADO.has(p.estado) ? c : Math.min(c, new Date(p.inicio).getTime());
+};
+const cerradoP = (p, j) => ahora() >= cierreDe(p, j);
+const adelantado = (p, j) => cierreDe(p, j) < new Date(j.cierre).getTime();
 
 function fmtFecha(iso){ return new Date(iso).toLocaleString("es-ES", { weekday:"short", day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" }); }
 function fmtDia(iso){ return new Date(iso).toLocaleDateString("es-ES", { weekday:"long", day:"numeric", month:"short" }); }
@@ -124,14 +132,23 @@ const chipTxt = j => j.competicion === "CL" && j.num > 8 ? (FASES_CL[j.num] || "
    competiciones que cerraron después de crear la liga. */
 const cuentaEnLiga = (j, liga) => !!liga && compsDeLiga(liga).includes(j.competicion) &&
   new Date(j.cierre).getTime() >= new Date(liga.creado).getTime();
+/* Quien entra tarde en una liga empieza de cero: solo le cuentan los partidos
+   que se cerraron después de unirse. */
+function desdeEnLiga(uid, liga){
+  const m = S.miembros.find(x => x.liga_id === liga.id && x.user_id === uid);
+  return Math.max(new Date(liga.creado).getTime(), m && m.unido ? new Date(m.unido).getTime() : 0);
+}
 function pickDe(uid, partidoId){
   const src = uid === S.user.id ? S.mios : S.ajenos[uid];
   const p = src && src[partidoId];
   return p ? [p.goles_l, p.goles_v] : null;
 }
-function linea(uid, j){
+/* Puntos de un jugador en una jornada, con los partidos ya cerrados.
+   desde = momento a partir del cual le cuentan (ver desdeEnLiga). */
+function linea(uid, j, desde = 0){
   let t = 0, ex = 0, sg = 0, hay = false, jugado = false;
   for (const p of partidosDe(j)){
+    if (!cerradoP(p, j) || cierreDe(p, j) < desde) continue;
     const pick = pickDe(uid, p.id);
     if (pick) jugado = true;
     const res = resultado(p);
@@ -171,7 +188,7 @@ async function cargar(){
       .like("jornada_id", "%-" + CFG.temporada + "-%").order("id")),
     todo(() => sb.from("pronosticos").select("partido_id,goles_l,goles_v,actualizado").eq("user_id", uid).order("partido_id")),
     sb.from("ligas").select("id,nombre,codigo,owner,creado,competiciones").order("creado").then(ok),
-    sb.from("miembros").select("liga_id,user_id").then(ok)
+    sb.from("miembros").select("liga_id,user_id,unido").then(ok)
   ]);
   S.perfil = perfil;
   S.competiciones = competiciones;
@@ -518,7 +535,7 @@ function vistaJornada(){
       h("div", { class: "empty" }, h("strong", { text: "Partidos sin cargar" }), "Aparecerán solos en cuanto se publique el calendario."));
     return out;
   }
-  const cer = cerrada(j), vivo = enJuego(j);
+  const cer = cerrada(j), vivo = cer && enJuego(j);
   out.append(h("div", { class: "jhead" },
     h("div", {}, h("div", { class: "kicker", text: COMP(comp).nombre }), h("h2", { text: tituloJ(j) }),
       h("span", { class: "status " + (vivo ? "live" : cer ? "closed" : "open"),
@@ -530,6 +547,8 @@ function vistaJornada(){
   if (liga){
     const card = cer ? fotoCard(j, liga) : entregadosCard(j, liga);
     out.append(h("div", { style: "margin-top:14px" }, card));
+    // Jornada abierta con algún adelantado ya cerrado: su foto ya se puede ver
+    if (!cer && partidosDe(j).some(p => cerradoP(p, j))) out.append(fotoCard(j, liga));
   } else if (S.ligas.length){
     out.append(h("p", { class: "note", text: `Ninguna de tus ligas juega la ${COMP(comp).nombre}: estos pronósticos no suman en ninguna clasificación.` }));
   }
@@ -555,12 +574,32 @@ function celdaHora(p, n){
   return h("div", { class: "time" }, nro, h("span", { text: fmtHora(p.inicio) }));
 }
 
+/* Lo que escribes se guarda solo en este móvil hasta que pulses Guardar: si
+   recargas o se cierra la web, sigue ahí. No cuenta hasta guardarlo. */
+const claveBorradores = () => "borradores:" + S.user.id;
+function borradores(){
+  try { return JSON.parse(store.get(claveBorradores())) || {}; } catch(e){ return {}; }
+}
+function apuntarBorrador(j, d){
+  const todos = borradores();
+  // de paso se tiran los de jornadas ya cerradas
+  for (const id in todos){ const x = S.jornadas.find(y => y.id === id); if (!x || cerrada(x)) delete todos[id]; }
+  if (d && hayCambios(j, d)) todos[j.id] = { t: ahora(), d }; else delete todos[j.id];
+  store.set(claveBorradores(), Object.keys(todos).length ? JSON.stringify(todos) : null);
+}
+const guardado = p => { const m = S.mios[p.id]; return m ? [String(m.goles_l), String(m.goles_v)] : ["", ""]; };
+function hayCambios(j, d){
+  return partidosDe(j).some(p => !cerradoP(p, j) && d[p.id] && d[p.id].join("-") !== guardado(p).join("-"));
+}
 function borrador(j){
   if (S.draft[j.id]) return S.draft[j.id];
   const d = {};
+  const b = borradores()[j.id];
   for (const p of partidosDe(j)){
-    const m = S.mios[p.id];
-    d[p.id] = m ? [String(m.goles_l), String(m.goles_v)] : ["", ""];
+    const m = S.mios[p.id], x = b && b.d && b.d[p.id];
+    // si después lo guardaste desde otro móvil, vale lo guardado
+    const vale = Array.isArray(x) && x.length === 2 && !(m && m.actualizado && Date.parse(m.actualizado) > b.t);
+    d[p.id] = vale ? x.map(String) : guardado(p);
   }
   return S.draft[j.id] = d;
 }
@@ -573,29 +612,54 @@ function boletoAbierto(j){
   const d = borrador(j);
   const ps = partidosDe(j);
   const box = porDias(ps, (p, n) => {
+    if (cerradoP(p, j)) return filaAdelantado(p, n);
     const signs = h("div", { class: "signs", "aria-hidden": "true" }, ["1", "X", "2"].map(s => h("span", { class: "sign", "data-s": s, text: s })));
     const inp = k => h("input", { type: "number", inputmode: "numeric", min: "0", max: "30", value: d[p.id][k],
       "aria-label": "Goles " + (k === 0 ? p.local : p.visitante),
-      oninput: e => { d[p.id][k] = e.target.value; pintarSignos(row, d[p.id][0], d[p.id][1]); } });
+      oninput: e => { d[p.id][k] = e.target.value; pintarSignos(row, d[p.id][0], d[p.id][1]); apuntarBorrador(j, d); pintarNota(); } });
     const row = h("div", { class: "row" }, celdaHora(p, n),
       h("div", { class: "teams" }, h("div", { class: "team", text: p.local }), h("div", { class: "team", text: p.visitante })),
       h("div", { class: "scores" }, inp(0), inp(1)), signs);
     pintarSignos(row, d[p.id][0], d[p.id][1]);
     return row;
   });
-  const hechos = ps.filter(p => S.mios[p.id]).length;
-  return h("div", {}, box,
-    h("div", { class: "bar" },
-      h("span", { class: "note", text: hechos ? `Tienes guardados ${hechos} de ${ps.length} partidos. Puedes cambiarlos hasta el cierre.` : `Rellena los ${ps.length} partidos.` }),
-      h("button", { class: "btn", onclick: () => guardar(j) }, hechos ? "Actualizar quiniela" : "Guardar quiniela")),
-    msgEl("save_" + j.id));
+  const abiertos = ps.filter(p => !cerradoP(p, j));
+  const hechos = abiertos.filter(p => S.mios[p.id]).length;
+  const nota = h("span", { class: "note" });
+  const pintarNota = () => {
+    const sin = hayCambios(j, d);
+    nota.classList.toggle("sin", sin);
+    nota.textContent = sin ? "Cambios sin guardar. No cuentan hasta que los guardes."
+      : hechos ? `Guardados ${hechos} de ${abiertos.length}. Puedes cambiarlos hasta el cierre.` : `Rellena los ${abiertos.length} partidos.`;
+  };
+  pintarNota();
+  const antes = abiertos.filter(p => adelantado(p, j));
+  return h("div", {},
+    antes.length ? h("p", { class: "note", style: "margin:0 0 8px" }, h("b", { text: "Ojo, adelantado: " }),
+      antes.map(p => `${p.local} - ${p.visitante} se cierra antes, el ${fmtFecha(p.inicio)}`).join("; ") + ".") : null,
+    box,
+    // Fija abajo mientras rellenas: el botón siempre a mano
+    h("div", { class: "fija" }, msgEl("save_" + j.id),
+      h("div", { class: "bar" }, nota,
+        h("button", { class: "btn", onclick: () => guardar(j) }, hechos ? "Actualizar quiniela" : "Guardar quiniela"))));
+}
+/* Partido adelantado ya cerrado dentro de una jornada que sigue abierta */
+function filaAdelantado(p, n){
+  const pick = pickDe(S.user.id, p.id), res = resultado(p), s = pts(pick, res);
+  return h("div", { class: "row" + (EN_JUEGO.has(p.estado) ? " live" : "") }, celdaHora(p, n),
+    h("div", { class: "teams" }, h("div", { class: "team", text: p.local }), h("div", { class: "team", text: p.visitante })),
+    h("div", { class: "scores" }, h("div", { class: "v", text: pick ? pick[0] : "–" }), h("div", { class: "v", text: pick ? pick[1] : "–" })),
+    h("div", { class: "signs", style: "flex-direction:column" },
+      h("span", { class: "note", text: res ? `Real ${res[0]}-${res[1]}` : "Cerrado" }),
+      s == null ? null : h("span", { class: "pts " + ptsClass(s), text: "+" + s })));
 }
 async function guardar(j){
   const key = "save_" + j.id;
   if (cerrada(j)) return flash(key, "err", "La jornada ya está cerrada.");
   const d = S.draft[j.id] || {};
   const filas = [];
-  for (const p of partidosDe(j)){
+  const abiertos = partidosDe(j).filter(p => !cerradoP(p, j));   // los adelantados ya cerrados no se tocan
+  for (const p of abiertos){
     const [x, y] = d[p.id] || ["", ""];
     const a = toInt(x), b = toInt(y);
     if (x === "" && y === "") continue;
@@ -604,9 +668,10 @@ async function guardar(j){
   }
   if (!filas.length) return flash(key, "err", "Pon al menos un resultado.");
   const { error } = await sb.from("pronosticos").upsert(filas, { onConflict: "user_id,partido_id" });
-  if (error) return flash(key, "err", /row-level|42501/i.test(error.message + error.code) ? "La jornada ya está cerrada." : "No se ha podido guardar. Prueba otra vez.");
+  if (error) return flash(key, "err", /row-level|42501/i.test(error.message + error.code) ? "Algún partido ya se ha cerrado. Recarga la página y vuelve a guardar." : "No se ha podido guardar. Prueba otra vez.");
   for (const f of filas) S.mios[f.partido_id] = f;
-  const total = partidosDe(j).length;
+  apuntarBorrador(j, null); delete S.draft[j.id];   // ya está guardado de verdad
+  const total = abiertos.length;
   for (const k in S.entregados) if (k.startsWith(j.id + "|")) delete S.entregados[k];
   flash(key, "ok", filas.length === total ? "Quiniela guardada." : `Guardados ${filas.length} de ${total}. Te faltan ${total - filas.length}.`);
 }
@@ -646,17 +711,25 @@ function entregadosCard(j, liga){
 }
 
 function fotoCard(j, liga){
-  const ps = partidosDe(j);
-  const filas = miembrosDe(liga).map(uid => ({ uid, nm: nombre(uid), l: linea(uid, j) }))
+  // Solo partidos cerrados, con el mismo número que en el boleto
+  const cols = partidosDe(j).map((p, i) => ({ p, n: i + 1 })).filter(x => cerradoP(x.p, j));
+  const ps = cols.map(x => x.p);
+  const cuenta = cuentaEnLiga(j, liga);
+  // Quien entró en la liga con todo esto ya cerrado no sale: para él empieza después
+  const tarde = uid => cuenta && ps.every(p => cierreDe(p, j) < desdeEnLiga(uid, liga));
+  const todos = miembrosDe(liga), nuevos = todos.filter(tarde);
+  const filas = todos.filter(uid => !tarde(uid)).map(uid => ({ uid, nm: nombre(uid), l: linea(uid, j, cuenta ? desdeEnLiga(uid, liga) : 0) }))
     .filter(x => x.l.jugado)
     .sort((a, b) => b.l.t - a.l.t || b.l.ex - a.l.ex || a.nm.localeCompare(b.nm));
   const card = h("div", { class: "card foto" }, h("h3", {}, "La foto", h("span", { class: "note", text: liga.nombre })));
-  if (!cuentaEnLiga(j, liga)) card.append(h("p", { class: "note", style: "margin:0 0 8px", text: "Esta jornada es anterior a la liga: no suma en su clasificación." }));
-  if (!filas.length){ card.append(h("p", { class: "note", style: "margin:0", text: "Nadie de la liga jugó esta jornada." })); return card; }
+  if (!cuenta) card.append(h("p", { class: "note", style: "margin:0 0 8px", text: "Esta jornada es anterior a la liga: no suma en su clasificación." }));
+  if (nuevos.length) card.append(h("p", { class: "note", style: "margin:0 0 8px", text:
+    `${nuevos.map(nombre).join(", ")} ${nuevos.length === 1 ? "entró" : "entraron"} en la liga después: esta jornada no ${nuevos.length === 1 ? "le" : "les"} cuenta.` }));
+  if (!filas.length){ card.append(h("p", { class: "note", style: "margin:0", text: "Nadie de la liga jugó " + (cerrada(j) ? "esta jornada." : "los partidos adelantados.") })); return card; }
   const tbl = h("table", { class: "grid" },
     h("thead", {}, h("tr", {}, h("th", { class: "name", text: "Jugador" }),
-      ps.map((p, i) => h("th", { title: `${p.local} - ${p.visitante}` },
-        h("b", { class: "nro" + (EN_JUEGO.has(p.estado) ? " live" : ""), text: String(i + 1) }))),
+      cols.map(({ p, n }) => h("th", { title: `${p.local} - ${p.visitante}` },
+        h("b", { class: "nro" + (EN_JUEGO.has(p.estado) ? " live" : ""), text: String(n) }))),
       h("th", { text: "Pts" }))),
     h("tbody", {},
       h("tr", { class: "realrow" }, h("td", { class: "name", text: "Real" }),
@@ -678,22 +751,26 @@ function clasificacion(){
   const varias = comps.length > 1;
   const tot = {};
   for (const uid of miembrosDe(liga)) tot[uid] = { uid, t: 0, ex: 0, sg: 0, jug: 0, wins: 0, ult: null, por: {} };
-  const cerradas = S.jornadas.filter(j => cerrada(j) && cuentaEnLiga(j, liga))
+  // También las abiertas con algún adelantado ya cerrado: sus puntos suman al momento
+  const empezadas = S.jornadas.filter(j => cuentaEnLiga(j, liga) && (cerrada(j) || partidosDe(j).some(p => cerradoP(p, j))))
     .sort((a, b) => a.cierre.localeCompare(b.cierre));
+  const cerradas = empezadas.filter(cerrada);
+  const inicio = {};
+  for (const uid in tot) inicio[uid] = desdeEnLiga(uid, liga);
   const desde = `Cuentan las jornadas de ${comps.map(c => COMP(c).nombre).join(", ")} que cierran desde que se creó la liga (${new Date(liga.creado).toLocaleDateString("es-ES", { day: "numeric", month: "short" })}).`;
-  for (const j of cerradas){
+  for (const j of empezadas){
     let best = -1; const ls = {};
     for (const uid in tot){
-      const l = linea(uid, j); ls[uid] = l;
+      const l = linea(uid, j, inicio[uid]); ls[uid] = l;
       if (!l.jugado) continue;
-      const r = tot[uid]; r.jug++; r.t += l.t; r.ex += l.ex; r.sg += l.sg;
+      const r = tot[uid]; if (cerrada(j)) r.jug++; r.t += l.t; r.ex += l.ex; r.sg += l.sg;
       r.por[j.competicion] = (r.por[j.competicion] || 0) + l.t;
       if (l.hay) best = Math.max(best, l.t);
     }
     if (terminada(j) && best >= 0) for (const uid in tot) if (ls[uid].jugado && ls[uid].t === best) tot[uid].wins++;
   }
   const ultima = cerradas[cerradas.length - 1];
-  if (ultima) for (const uid in tot){ const l = linea(uid, ultima); if (l.jugado) tot[uid].ult = l.t; }
+  if (ultima) for (const uid in tot){ const l = linea(uid, ultima, inicio[uid]); if (l.jugado) tot[uid].ult = l.t; }
   const lista = Object.values(tot).sort((a, b) => b.t - a.t || b.ex - a.ex || b.wins - a.wins || nombre(a.uid).localeCompare(nombre(b.uid)));
   let prev = null, pos = 0;
   const etiqueta = j => (varias ? COMP(j.competicion).corto + " " : "") + chipTxt(j);
@@ -704,13 +781,16 @@ function clasificacion(){
       const sub = [`${r.ex} ${r.ex === 1 ? "exacto" : "exactos"}`, `${r.sg} ${r.sg === 1 ? "signo" : "signos"}`, `${r.jug} ${r.jug === 1 ? "jornada" : "jornadas"}`];
       if (r.wins) sub.push(`${r.wins} ${r.wins === 1 ? "victoria" : "victorias"}`);
       if (r.ult != null) sub.push(`${etiqueta(ultima)}: +${r.ult}`);
-      if (varias && r.jug) sub.push(comps.filter(c => r.por[c] != null).map(c => `${COMP(c).corto} ${r.por[c]}`).join(" / "));
+      // Entró con la liga empezada: se ve desde cuándo le cuenta
+      if (cerradas.some(j => new Date(j.cierre).getTime() < inicio[r.uid]))
+        sub.push("cuenta desde el " + new Date(inicio[r.uid]).toLocaleDateString("es-ES", { day: "numeric", month: "short" }));
+      if (varias && Object.keys(r.por).length) sub.push(comps.filter(c => r.por[c] != null).map(c => `${COMP(c).corto} ${r.por[c]}`).join(" / "));
       return h("div", { class: "rk" + (pos === 1 && r.t > 0 ? " lead" : "") + (r.uid === S.user.id ? " mine" : "") },
         h("div", { class: "pos", text: String(pos) }),
         h("div", { style: "min-width:0" }, h("div", { class: "nm", text: nombre(r.uid) }), h("div", { class: "sub", text: sub.join(" · ") })),
         h("div", { class: "big" }, String(r.t), h("small", { text: "puntos" })));
     })),
-    h("p", { class: "note" }, desde + " Desempate: más resultados exactos. Ganar una jornada cuenta cuando han acabado todos sus partidos."),
+    h("p", { class: "note" }, desde + " Quien entra más tarde empieza de cero. Desempate: más resultados exactos. Ganar una jornada cuenta cuando han acabado todos sus partidos."),
     h("p", { class: "note" }, "Champions: en las eliminatorias cuenta el resultado a los 90 minutos, sin prórroga ni penaltis."));
 }
 
@@ -740,7 +820,8 @@ function miembrosLista(l){
           "aria-label": "PIN nuevo para " + nombre(uid), oninput: e => { resetState.pin = e.target.value; } }),
         h("button", { class: "btn small", type: "submit" }, "Guardar"),
         h("button", { class: "btn ghost small", type: "button", onclick: () => { resetState.uid = null; render(); } }, "Cancelar")));
-    fila.append(msgEl("reset_" + uid));
+    const aviso = msgEl("reset_" + uid);
+    if (aviso) fila.append(aviso);
     return fila;
   }));
 }
@@ -862,6 +943,7 @@ async function salir(){
   if (AV.estado === "si") await quitarAvisos(true);
   await sb.auth.signOut();
   S.user = null; S.perfil = null; S.login = { modo: "entrar" };
+  S.draft = {};   // el siguiente jugador de este móvil no ve lo que escribió este
   render();
 }
 
@@ -890,7 +972,8 @@ let ultimaCarga = ahora(), abiertasAntes = null;
 setInterval(() => {
   document.querySelectorAll("[data-falta]").forEach(el => { el.textContent = falta(el.dataset.falta); });
   if (!S.user || !S.perfil || document.hidden) return;
-  const abiertas = S.jornadas.filter(j => !cerrada(j)).map(j => j.id).join(",");
+  const abiertas = S.jornadas.filter(j => !cerrada(j))
+    .map(j => j.id + ":" + partidosDe(j).filter(p => !cerradoP(p, j)).length).join(",");
   const vivo = S.partidos.some(p => EN_JUEGO.has(p.estado));
   if (abiertasAntes !== null && abiertas !== abiertasAntes){ ultimaCarga = ahora(); recargar(true); }
   else if (ahora() - ultimaCarga > (vivo ? 45e3 : 120e3)){ ultimaCarga = ahora(); recargar(true); }

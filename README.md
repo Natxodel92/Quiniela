@@ -92,12 +92,15 @@ marcadores en directo y resultados finales.
 
 - **Cierre**: cada jornada cierra a la hora del primer partido. Desde ese momento la
   base de datos no deja poner ni cambiar pronósticos, aunque alguien lo intente a mano.
+- **Adelantados**: un partido que se juega más de 4 días antes que el grueso de su jornada
+  cierra a su hora, y el resto de la jornada sigue abierta.
 - **La foto**: antes del cierre solo ves quién ha entregado. Después se destapan los
   pronósticos de tus compañeros de liga (nunca los de gente que no está en tus ligas).
 - **Puntos**: marcador exacto 5. Si no, 1 por el signo y 1 por cada equipo al que
   aciertes los goles. Con partidos en juego, los puntos se van actualizando.
 - **Aplazados**: no puntúan hasta que se jueguen; cuando acaban, cuentan solos.
-- **Varias ligas**: rellenas la quiniela una vez y cuenta en todas tus ligas.
+- **Varias ligas**: rellenas la quiniela una vez y cuenta en todas tus ligas. Quien entra
+  tarde en una liga empieza de cero: solo suma lo que cierra después de unirse.
 
 ## Límites del plan gratis (a tener en cuenta)
 
